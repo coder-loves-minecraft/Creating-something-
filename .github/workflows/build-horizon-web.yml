@@ -97,7 +97,7 @@ jobs:
         with:
           name: horizon-web-build-${{ github.run_number }}
           path: |
-            ${{ runner.temp }}/horizon-web-${{ github.sha }}.zip
+            ${{ runner.temp }}/horizon-web-*.zip
             ${{ runner.temp }}/horizon-web-smoke.png
           if-no-files-found: error
           compression-level: 0
