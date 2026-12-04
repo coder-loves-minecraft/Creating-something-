@@ -1,0 +1,103 @@
+name: Build Horizon Web
+
+on:
+  workflow_dispatch:
+    inputs:
+      upstream_ref:
+        description: Branch, tag, or commit in Yeet-Masta/horizon-web
+        required: true
+        default: web
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and smoke-test the WebAssembly client
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+
+    steps:
+      - name: Check out Horizon Web
+        uses: actions/checkout@v4
+        with:
+          repository: Yeet-Masta/horizon-web
+          ref: ${{ inputs.upstream_ref }}
+          path: horizon
+          persist-credentials: false
+
+      - name: Install Rust toolchains
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup target add wasm32-unknown-unknown --toolchain stable
+          rustup toolchain install nightly --profile minimal --component rust-src
+
+      - name: Install build utilities
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends brotli zip
+
+      - name: Cache Rust dependencies and build output
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "horizon -> target"
+          cache-all-crates: "true"
+
+      - name: Install the wasm-bindgen CLI version pinned by Cargo.lock
+        working-directory: horizon
+        shell: bash
+        run: |
+          version=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' Cargo.lock)
+          rev=$(awk '/^name = "wasm-bindgen"$/ { getline; getline; if (match($0, /#[0-9a-f]+/)) print substr($0, RSTART + 1, RLENGTH - 1); exit }' Cargo.lock)
+          if [ -z "$version" ]; then
+            echo "::error::Could not find the wasm-bindgen version in Cargo.lock"
+            exit 1
+          fi
+          if [ -n "$rev" ]; then
+            cargo install wasm-bindgen-cli --git https://github.com/wasm-bindgen/wasm-bindgen --rev "$rev" --locked --force
+          else
+            cargo install wasm-bindgen-cli --version "$version" --locked --force
+          fi
+
+      - name: Check calls that are not available in browser builds
+        working-directory: horizon
+        run: python3 tools/web_hazards.py
+
+      - name: Build the threaded WebAssembly client
+        working-directory: horizon
+        run: bash web/build.sh --fast
+
+      - name: Set up Python and Playwright
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Chromium for the browser smoke test
+        working-directory: horizon
+        run: |
+          python -m pip install --upgrade pip playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Smoke-test module loading and cross-origin isolation
+        working-directory: horizon
+        run: xvfb-run -a python tools/web_smoke.py --screenshot "$RUNNER_TEMP/horizon-web-smoke.png"
+
+      - name: Package browser files (no Minecraft resources)
+        working-directory: horizon/web/dist
+        run: |
+          zip -qr "$RUNNER_TEMP/horizon-web-${GITHUB_SHA:0:12}.zip" .
+          test -f index.html
+          test -f coi.js
+          test -f pkg/horizon-client_bg.wasm
+
+      - name: Upload the browser build and smoke-test screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: horizon-web-build-${{ github.run_number }}
+          path: |
+            ${{ runner.temp }}/horizon-web-${{ github.sha }}.zip
+            ${{ runner.temp }}/horizon-web-smoke.png
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
