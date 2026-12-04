@@ -28,6 +28,26 @@ Run the upstream browser build in Chrome on Android, then verify and improve:
 - The upstream web README currently documents desktop Chrome/Edge versions, not Android touch support. Mobile compatibility must be tested rather than assumed.
 - Use a cloud build runner (for example GitHub Actions/Codespaces) from the phone; compiling the full Rust/WebAssembly project on the phone itself is not the initial plan.
 
+## Run the cloud build from your phone
+
+The repository includes a manual GitHub Actions workflow so the Rust/WebAssembly compile happens on a GitHub-hosted runner, not on the Redmi.
+
+1. Open the repository's **Actions** tab.
+2. Choose **Build Horizon Web**.
+3. Tap **Run workflow** and keep the upstream ref as `web`.
+4. When the run finishes, open its **Artifacts** section and download `horizon-web-build-<run number>`.
+
+The workflow checks out the public `Yeet-Masta/horizon-web` repository at the selected ref, installs the Rust/WebAssembly toolchain pinned by its `Cargo.lock`, runs the browser-hazard check, builds the threaded `wasm32` client with `web/build.sh --fast`, and runs the upstream Playwright smoke test. The smoke test verifies that the WebAssembly module loads and the isolated worker can make a same-origin request.
+
+**The artifact contains only the browser application files. It does not contain Minecraft resources, a Minecraft JAR, or account credentials.** The smoke test without a private resources pack does not launch a playable single-player world.
+
+## Hosting requirements
+
+- Serve the build over HTTPS (or localhost) so Chrome can use WebGPU and service workers.
+- Keep `index.html`, `coi.js`, `worker.js`, the `pkg/` output, and `fonts/` together.
+- Horizon Web includes `coi.js`, a service-worker fallback that supplies COOP/COEP headers on static hosts that cannot set response headers themselves. The browser may need to reload once after the service worker takes control.
+- The upstream README documents the build and host requirements: https://github.com/Yeet-Masta/horizon-web/blob/web/web/README.md
+
 ## Licensing
 
 The upstream repository's README and GitHub license metadata should be checked together before redistribution or publishing modified binaries. Preserve upstream notices and comply with the license actually governing the checked-out revision. This project does not include Minecraft assets and is not affiliated with Mojang or Microsoft.
@@ -37,7 +57,10 @@ The upstream repository's README and GitHub license metadata should be checked t
 - [x] Project workspace created.
 - [x] Upstream browser port identified.
 - [x] WebGPU detected by Chrome on the phone.
-- [ ] Confirm a real Android browser build starts.
-- [ ] Verify COOP/COEP on our deployment.
-- [ ] Test controls and add mobile input support.
+- [x] Add a manual GitHub Actions build workflow.
+- [ ] Run the cloud build and inspect its artifact.
+- [ ] Deploy the build over HTTPS and verify COOP/COEP on the hosted page.
+- [ ] Prepare the user's own Minecraft Java 26.3 resources locally; never upload them publicly.
+- [ ] Confirm an actual single-player world starts in Android Chrome.
+- [ ] Test controls and add mobile touch input support if needed.
 - [ ] Profile performance on the Redmi.
