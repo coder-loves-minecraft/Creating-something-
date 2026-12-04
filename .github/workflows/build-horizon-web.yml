@@ -30,6 +30,7 @@ jobs:
       - name: Install Rust toolchains
         run: |
           rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
           rustup target add wasm32-unknown-unknown --toolchain stable
           rustup toolchain install nightly --profile minimal --component rust-src
 
